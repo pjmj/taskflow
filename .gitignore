@@ -28,7 +28,15 @@ venv/
 .DS_Store
 Thumbs.db
 
+# ---- Local databases (SQLite dev/design files) ----
+*.db
+*.db-shm
+*.db-wal
+
 # ---- Secrets / local ----
 *.env
 secrets.json
 *.pem
+
+# ---- transient run logs ----
+_run*.log

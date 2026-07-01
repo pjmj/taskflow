@@ -71,16 +71,30 @@ taskflow/
 ```
 
 ## Running locally
-> Full instructions are added as each component lands. The target developer experience is a
-> single `docker-compose up` that starts the database, API, and front end.
+
+### Backend API (available now)
+Requires the .NET SDK. Local development uses **SQLite** by default, so no database server or
+Docker is needed — the app creates and seeds the database on first run.
 
 ```bash
-# (planned)
-docker-compose up
-# Frontend:  http://localhost:5173
-# API:       http://localhost:8080
-# Swagger:   http://localhost:8080/swagger
+cd backend
+dotnet run --project TaskFlow.Api --urls http://localhost:5080
+# Swagger UI:  http://localhost:5080/swagger
+# Projects:    http://localhost:5080/api/projects
 ```
+
+Run the test suite:
+```bash
+cd backend
+dotnet test
+```
+
+To target SQL Server / Azure SQL instead, set `Database:Provider` to `SqlServer` and supply the
+`ConnectionStrings:SqlServer` value (see `backend/TaskFlow.Api/appsettings.json`).
+
+### Full stack (planned)
+The target developer experience is a single `docker-compose up` (added in M6) that starts the
+database, API, and front end together.
 
 ## Documentation
 The docs below are written for a **non-technical audience** to demonstrate requirements-gathering
@@ -102,8 +116,8 @@ Built in milestones; see [`PLAN.md`](PLAN.md) for the roadmap.
 
 | Milestone | Description | Status |
 |---|---|---|
-| M0 | Foundations & documentation | ✅ In progress |
-| M1 | Backend core (API, EF Core, CRUD) | ⬜ Planned |
+| M0 | Foundations & documentation | ✅ Done |
+| M1 | Backend core (API, EF Core, CRUD) | ✅ Done |
 | M2 | Auth, RBAC & audit logging | ⬜ Planned |
 | M3 | React front end | ⬜ Planned |
 | M4 | GraphQL endpoint | ⬜ Planned |
