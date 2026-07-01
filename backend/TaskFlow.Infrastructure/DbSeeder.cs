@@ -8,14 +8,18 @@ namespace TaskFlow.Infrastructure;
 /// </summary>
 public static class DbSeeder
 {
+    /// <summary>Shared password for all seeded demo accounts (local development only).</summary>
+    public const string DemoPassword = "Password123!";
+
     public static void Seed(TaskFlowDbContext db)
     {
         if (db.Users.Any()) return;
 
-        var maya = new User { Name = "Maya Chen", Email = "maya@taskflow.dev", Role = UserRole.Manager };
-        var devon = new User { Name = "Devon Park", Email = "devon@taskflow.dev", Role = UserRole.Member };
-        var priya = new User { Name = "Priya Rao", Email = "priya@taskflow.dev", Role = UserRole.Viewer };
-        var sam = new User { Name = "Sam Ortiz", Email = "sam@taskflow.dev", Role = UserRole.Admin };
+        var hash = BCrypt.Net.BCrypt.HashPassword(DemoPassword);
+        var maya = new User { Name = "Maya Chen", Email = "maya@taskflow.dev", Role = UserRole.Manager, PasswordHash = hash };
+        var devon = new User { Name = "Devon Park", Email = "devon@taskflow.dev", Role = UserRole.Member, PasswordHash = hash };
+        var priya = new User { Name = "Priya Rao", Email = "priya@taskflow.dev", Role = UserRole.Viewer, PasswordHash = hash };
+        var sam = new User { Name = "Sam Ortiz", Email = "sam@taskflow.dev", Role = UserRole.Admin, PasswordHash = hash };
         db.Users.AddRange(maya, devon, priya, sam);
 
         var project = new Project

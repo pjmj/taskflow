@@ -21,3 +21,9 @@ public record UpdateStatusRequest(WorkItemStatus Status);
 // ---- Comments ----
 public record CommentDto(Guid Id, Guid WorkItemId, Guid AuthorId, string Body, DateTime CreatedAt);
 public record CreateCommentRequest(Guid AuthorId, string Body);
+
+// ---- Auth ----
+public record RegisterRequest(string Name, string Email, string Password, UserRole? Role);
+public record LoginRequest(string Email, string Password);
+public record UserDto(Guid Id, string Name, string Email, UserRole Role);
+public record AuthResponse(string Token, DateTime ExpiresAt, UserDto User);

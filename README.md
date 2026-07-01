@@ -83,7 +83,24 @@ dotnet run --project TaskFlow.Api --urls http://localhost:5080
 # Projects:    http://localhost:5080/api/projects
 ```
 
-Run the test suite:
+### Authentication
+Endpoints require a JWT. Get one from `POST /api/auth/login`, then send it as
+`Authorization: Bearer <token>`. In Swagger UI, click **Authorize** and paste the token.
+
+The seeded demo accounts (all share the password `Password123!`) map to the four roles:
+
+| Email | Role | Can |
+|---|---|---|
+| `sam@taskflow.dev` | Admin | everything |
+| `maya@taskflow.dev` | Manager | manage projects, view analytics |
+| `devon@taskflow.dev` | Member | create/update tasks, comment |
+| `priya@taskflow.dev` | Viewer | read-only |
+
+Roles are enforced **server-side** on every endpoint; the browser-visible UI is never the only
+guard. Self-registration (`POST /api/auth/register`) always creates a Member — elevated roles are
+granted by an Admin.
+
+Run the test suite (service unit tests + auth + HTTP authorization integration tests):
 ```bash
 cd backend
 dotnet test
@@ -118,7 +135,7 @@ Built in milestones; see [`PLAN.md`](PLAN.md) for the roadmap.
 |---|---|---|
 | M0 | Foundations & documentation | ✅ Done |
 | M1 | Backend core (API, EF Core, CRUD) | ✅ Done |
-| M2 | Auth, RBAC & audit logging | ⬜ Planned |
+| M2 | Auth, RBAC & audit logging | ✅ Done |
 | M3 | React front end | ⬜ Planned |
 | M4 | GraphQL endpoint | ⬜ Planned |
 | M5 | Python ETL + analytics dashboard | ⬜ Planned |
