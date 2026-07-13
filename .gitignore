@@ -13,6 +13,11 @@ dist/
 *.local
 .env
 .env.*
+# ...but keep committed template files that document required variables.
+!.env.example
+# .env.production is committed on purpose: it holds no secrets, just VITE_API_URL="" so the
+# Docker build produces relative API URLs for the nginx reverse proxy.
+!.env.production
 
 # ---- Python ----
 __pycache__/
@@ -32,6 +37,9 @@ Thumbs.db
 *.db
 *.db-shm
 *.db-wal
+
+# ---- Screenshots are captured locally, not committed (see docs/screenshots/README.md) ----
+docs/screenshots/*.png
 
 # ---- Secrets / local ----
 *.env
