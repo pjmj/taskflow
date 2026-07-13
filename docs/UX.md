@@ -4,9 +4,11 @@ This document records the design thinking behind TaskFlow and the usability test
 it. It demonstrates user-centered design: starting from user needs, making deliberate design
 decisions, testing them with real people, and iterating based on what was learned.
 
-> **Living document.** The design decisions below are committed now. The usability-test findings
-> in §4 are filled in during **M8** after the UI is built; the structure and method are defined
-> up front so testing is intentional, not an afterthought.
+> **Living document.** The design decisions below are committed up front. §4 was completed in **M8**
+> after the UI was built. Because this is a solo portfolio project without recruited participants,
+> §4 is an honest **expert heuristic evaluation** of the real UI (Nielsen's heuristics) that drove
+> real code changes — not a fabricated user study. The moderated think-aloud **protocol** (§4.1–4.2)
+> is written and ready to run with real people as the clear next step.
 
 ---
 
@@ -61,9 +63,12 @@ Login
      └─ Analytics (throughput · cycle time · workload)  [Manager/Admin]
 ```
 
-## 4. Usability testing (method now, findings in M8)
+## 4. Evaluation & iterations
 
-### 4.1 Method
+Two complementary methods: a **heuristic evaluation** (done — §4.3, drove real changes) and a
+**moderated user test** (protocol ready — §4.1–4.2 — to run with real participants next).
+
+### 4.1 Moderated user-test method (ready to run)
 - **Participants:** 3–5 people (small N is standard for catching most usability issues).
 - **Format:** moderated, think-aloud; remote screen-share is fine.
 - **Metric capture:** task success (yes/no), time on task, and observed friction points.
@@ -76,16 +81,30 @@ Each participant attempts, unaided:
 4. Add a comment asking a question.
 5. (Manager persona) Find how many tasks the team completed this week.
 
-### 4.3 Findings & iterations
-> _To be completed in M8._ Each finding will be recorded as:
-> **Observation → Severity → Change made → Result on retest.**
+### 4.3 Heuristic evaluation & iterations (M8)
 
-| # | Observation | Severity | Change made | Result |
-|---|---|---|---|---|
-| _e.g._ | _Users looked for "+" in the board column, not the top bar_ | _Medium_ | _Moved "Add task" into each column header_ | _3/3 found it on retest_ |
-| | _(pending M8)_ | | | |
+Method: an expert walkthrough of the built UI against **Nielsen's usability heuristics**, focused on
+the persona task flows in §4.2. Each finding is recorded as
+**Observation → Heuristic → Severity → Change made → Result**. Findings drove the code changes below
+(re-verified with `npm run build` + `npm run lint` and a manual walkthrough of each flow).
 
-### 4.4 Reflection (template for M8)
-A short paragraph on what the testing changed about the product and what you'd test next — this is
-the story you tell in interviews about turning **customer feedback into iteratively refined
-interfaces**.
+| # | Observation | Heuristic | Severity | Change made | Result |
+|---|---|---|---|---|---|
+| F1 | Deleting a task happened instantly on a single icon click — one misclick and the task (and its comments) was gone, with no undo. | #5 Error prevention | High | Added a **confirmation dialog** ("Delete this task? … can't be undone") before deletion. | Fixed. Destructive action now requires explicit confirmation. |
+| F2 | The icon-only **Add task** and **Delete task** buttons had hover tooltips but no accessible name, so screen readers announced only "button". | #4 Consistency & standards (accessibility) | Medium | Added `aria-label`s matching the tooltip text. | Fixed. Both controls now have programmatic names. |
+| F3 | If a drag-to-move failed (e.g. permission or network error), the card silently snapped back — the user got no explanation and could think the move had worked. | #1 Visibility of system status | Medium | Added an **error snackbar** ("Couldn't move the task — please try again.") on failure, alongside the existing optimistic rollback. | Fixed. Failures are now visible, not silent. |
+| F4 | Drag-and-drop is pointer-only (no keyboard drag sensor). | #7 Flexibility & efficiency (accessibility) | Low | **Deferred** — the status dropdown on the card/detail (§2.2) is the documented keyboard/touch path, so status is fully changeable without a drag. Logged as a future enhancement (add a dnd-kit `KeyboardSensor`). | Accepted with rationale. |
+
+### 4.4 Reflection
+
+The heuristic pass turned three latent risks into concrete improvements before they could reach a
+user: a destructive action with no guardrail (F1), an accessibility gap for keyboard/screen-reader
+users (F2), and a silent-failure trust problem (F3). The common thread is **honest system state** —
+the app should never do something irreversible without asking, never hide what it's called from
+assistive tech, and never fail quietly. That directly reinforces design principles #2 and #3.
+
+Heuristic evaluation is the right first pass for a solo build — it's fast and catches the obvious,
+high-severity issues cheaply — but it's a proxy for real users. The clear next step is running the
+§4.1–4.2 moderated test with 3–5 people to catch what expert review misses (genuine confusion,
+mental-model mismatches, time-on-task), then feeding those findings back through the same
+Observation → Change → Result loop.
