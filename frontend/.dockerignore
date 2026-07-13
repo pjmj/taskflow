@@ -1,0 +1,6 @@
+node_modules
+dist
+# Dev-only env (points at localhost:5177); the image relies on .env.production instead.
+.env
+.env.local
+.git

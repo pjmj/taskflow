@@ -1,0 +1,42 @@
+# Full local TaskFlow stack. `docker compose up --build` starts the API and the nginx-served
+# frontend; the app is at http://localhost:8080 (Swagger at http://localhost:5177/swagger).
+# The ETL is a profile-gated on-demand job — see the README for the seed/pipeline commands.
+
+services:
+  api:
+    build: ./backend
+    environment:
+      # Development enables Swagger for the demo; CORS is unnecessary (frontend proxies same-origin).
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "8080"
+      # SQLite files live on the shared named volume so they persist and the ETL can reach them.
+      ConnectionStrings__Sqlite: "Data Source=/data/taskflow.db"
+      ConnectionStrings__Analytics: "Data Source=/data/analytics.db"
+    volumes:
+      - taskflow-data:/data
+    ports:
+      - "5177:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # On-demand batch job (not started by a plain `up`; run it via the "tools" profile).
+  etl:
+    build: ./etl
+    profiles: ["tools"]
+    volumes:
+      - taskflow-data:/data
+
+volumes:
+  taskflow-data:

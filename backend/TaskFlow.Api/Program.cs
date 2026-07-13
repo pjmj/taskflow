@@ -5,9 +5,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using TaskFlow.Api.Auth;
+using TaskFlow.Api.GraphQL;
+using TaskFlow.Api.GraphQL.Types;
 using TaskFlow.Api.Middleware;
 using TaskFlow.Api.Services;
 using TaskFlow.Infrastructure;
+using TaskFlow.Infrastructure.Analytics;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -66,7 +69,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 // ---- Database provider is chosen by configuration so local dev uses SQLite (zero infra)
 //      while Azure uses SQL Server. Set Database:Provider = "SqlServer" + a connection string. ----
 var provider = builder.Configuration["Database:Provider"] ?? "Sqlite";
-builder.Services.AddDbContext<TaskFlowDbContext>(options =>
+void ConfigureDb(DbContextOptionsBuilder options)
 {
     if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
     {
@@ -77,12 +80,40 @@ builder.Services.AddDbContext<TaskFlowDbContext>(options =>
         var cs = builder.Configuration.GetConnectionString("Sqlite") ?? "Data Source=taskflow.db";
         options.UseSqlite(cs);
     }
-});
+}
+
+// Register a DbContext *factory* (HotChocolate resolves a short-lived context per request from it,
+// which is the parallel-safe way to run GraphQL projections), plus a scoped delegating registration
+// so controllers and services keep injecting a normal scoped TaskFlowDbContext as before.
+builder.Services.AddDbContextFactory<TaskFlowDbContext>(ConfigureDb);
+builder.Services.AddScoped<TaskFlowDbContext>(sp =>
+    sp.GetRequiredService<IDbContextFactory<TaskFlowDbContext>>().CreateDbContext());
+
+// ---- Analytics store (read-only): a separate SQLite database built by the Python ETL (M5).
+//      Never migrated here — the ETL owns its schema; the API only reads it. ----
+var analyticsCs = builder.Configuration.GetConnectionString("Analytics") ?? "Data Source=analytics.db";
+builder.Services.AddDbContext<AnalyticsDbContext>(options => options.UseSqlite(analyticsCs));
 
 // ---- Application services ----
 builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<IWorkItemService, WorkItemService>();
 builder.Services.AddScoped<ICommentService, CommentService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
+
+// ---- GraphQL (HotChocolate) served at /graphql alongside REST (M4) ----
+// A read-only schema: resolvers return IQueryable so [UseProjection] compiles a client's nested
+// selection into a single EF Core SQL query. Reads require auth (Viewer+) via [Authorize] on Query.
+builder.Services
+    .AddGraphQLServer()
+    .AddAuthorization()
+    .AddQueryType<Query>()
+    .AddType<ProjectType>()
+    .AddType<UserType>()
+    .AddProjections()
+    .AddFiltering()
+    .AddSorting()
+    .RegisterDbContextFactory<TaskFlowDbContext>();
 
 // ---- CORS for the React dev server (M3) ----
 const string DevCors = "dev-cors";
@@ -115,6 +146,10 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGraphQL();
+
+// Lightweight, anonymous liveness probe used by the Docker/compose healthcheck (and future K8s).
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
 app.Run();
 
