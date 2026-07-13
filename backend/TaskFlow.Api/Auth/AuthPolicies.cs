@@ -19,6 +19,9 @@ public static class AuthPolicies
     /// <summary>Create/update/delete projects (Manager and above).</summary>
     public const string ManageProjects = "ManageProjects";
 
+    /// <summary>View the analytics dashboard (Manager and above).</summary>
+    public const string ViewAnalytics = "ViewAnalytics";
+
     /// <summary>Administrative actions such as user management (Admin only).</summary>
     public const string AdminOnly = "AdminOnly";
 
@@ -28,6 +31,7 @@ public static class AuthPolicies
             [ReadAccess]     = new[] { nameof(UserRole.Viewer), nameof(UserRole.Member), nameof(UserRole.Manager), nameof(UserRole.Admin) },
             [WriteTasks]     = new[] { nameof(UserRole.Member), nameof(UserRole.Manager), nameof(UserRole.Admin) },
             [ManageProjects] = new[] { nameof(UserRole.Manager), nameof(UserRole.Admin) },
+            [ViewAnalytics]  = new[] { nameof(UserRole.Manager), nameof(UserRole.Admin) },
             [AdminOnly]      = new[] { nameof(UserRole.Admin) },
         };
 }

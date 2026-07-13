@@ -1,0 +1,5 @@
+# TaskFlow ETL dependencies. Versions below are what M5 was built and tested against on
+# Python 3.14 (cp314 wheels). pandas is the transform engine; SQLAlchemy handles the SQLite I/O.
+pandas==3.0.3
+SQLAlchemy==2.0.51
+pytest==9.1.1
