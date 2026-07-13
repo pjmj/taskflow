@@ -1,0 +1,22 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: taskflow
+  labels:
+    app.kubernetes.io/part-of: taskflow
+spec:
+  # Assumes an ingress-nginx controller is installed in the cluster. All traffic goes to the
+  # frontend, which serves the SPA and reverse-proxies /api and /graphql to the api Service — so a
+  # single backend rule is all that's needed. Replace the host with your real DNS name.
+  ingressClassName: nginx
+  rules:
+    - host: taskflow.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80

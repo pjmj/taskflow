@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+  labels:
+    app.kubernetes.io/part-of: taskflow
+data:
+  # Non-secret configuration for the API. Keys use the ASP.NET Core "__" env-var convention so they
+  # bind to ConnectionStrings:Sqlite, ConnectionStrings:Analytics, etc.
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ASPNETCORE_HTTP_PORTS: "8080"
+  # Both SQLite files live on the shared PVC mounted at /data (see api-deployment + pvc).
+  ConnectionStrings__Sqlite: "Data Source=/data/taskflow.db"
+  ConnectionStrings__Analytics: "Data Source=/data/analytics.db"

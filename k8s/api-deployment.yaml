@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: taskflow
+spec:
+  # Single replica: SQLite on a ReadWriteOnce volume has one writer. Scale-out requires Azure SQL.
+  replicas: 1
+  strategy:
+    type: Recreate # avoid two pods holding the RWO volume during a rollout
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api
+        app.kubernetes.io/part-of: taskflow
+    spec:
+      containers:
+        - name: api
+          # Image + tag are set by kustomize (see kustomization.yaml / the pipeline).
+          image: taskflow-api
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: api-config
+            - secretRef:
+                name: api-secrets
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: taskflow-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api # MUST be "api": the frontend nginx.conf proxies to http://api:8080
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: taskflow
+spec:
+  selector:
+    app.kubernetes.io/name: api
+  ports:
+    - port: 8080
+      targetPort: 8080
+  type: ClusterIP

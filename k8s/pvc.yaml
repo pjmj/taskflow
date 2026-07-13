@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: taskflow-data
+  labels:
+    app.kubernetes.io/part-of: taskflow
+spec:
+  # ReadWriteOnce: the SQLite files have a single writer. This is why the API runs a single replica
+  # and why the ETL CronJob must be scheduled onto the same node (see etl-cronjob.yaml). The
+  # production path is Azure SQL for operational data, which removes this constraint.
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  # AKS built-in storage class (Azure Disk). Omit/change for other clusters.
+  storageClassName: managed-csi

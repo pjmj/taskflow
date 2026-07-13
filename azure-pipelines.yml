@@ -1,0 +1,150 @@
+# TaskFlow CI/CD — Azure DevOps Pipelines.
+#
+# Flow:  test  ->  build & push images to ACR  ->  deploy to AKS.
+#
+# Prerequisites to set up in Azure DevOps before this runs:
+#   - An ACR service connection (referenced below as $(acrServiceConnection)) OR an ARM/Azure
+#     Resource Manager service connection ($(azureServiceConnection)) whose identity can push to ACR
+#     and manage the AKS cluster.
+#   - ACR attached to AKS (`az aks update --attach-acr <acr>`) so nodes can pull the images.
+#   - An Environment named "taskflow-aks" (optionally with approval checks) for the deploy stage.
+#   - Pipeline variables (or a variable group): acrName, acrLoginServer, aksResourceGroup,
+#     aksCluster, azureServiceConnection.
+
+trigger:
+  branches:
+    include:
+      - main
+
+variables:
+  # --- set these for your Azure resources (here as defaults/placeholders) ---
+  azureServiceConnection: "taskflow-azure"        # ARM service connection name
+  acrName: "taskflowacr"                            # ACR resource name
+  acrLoginServer: "taskflowacr.azurecr.io"          # ACR login server
+  aksResourceGroup: "taskflow-rg"
+  aksCluster: "taskflow-aks"
+  k8sNamespace: "taskflow"
+  imageTag: "$(Build.BuildId)"
+  vmImage: "ubuntu-latest"
+
+stages:
+  # ----------------------------------------------------------------------------------------------
+  - stage: Test
+    displayName: "Build & test"
+    jobs:
+      - job: backend
+        displayName: "Backend (.NET) tests"
+        pool:
+          vmImage: $(vmImage)
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              packageType: sdk
+              version: "10.0.x"
+          - script: dotnet test backend/TaskFlow.slnx --configuration Release
+            displayName: "dotnet test"
+
+      - job: etl
+        displayName: "ETL (Python) tests"
+        pool:
+          vmImage: $(vmImage)
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.13"
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -r etl/requirements.txt
+            displayName: "pip install"
+          - script: pytest
+            workingDirectory: etl
+            displayName: "pytest"
+
+      - job: frontend
+        displayName: "Frontend build & lint"
+        pool:
+          vmImage: $(vmImage)
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: "22.x"
+          - script: npm ci
+            workingDirectory: frontend
+            displayName: "npm ci"
+          - script: npm run lint
+            workingDirectory: frontend
+            displayName: "lint"
+          - script: npm run build
+            workingDirectory: frontend
+            displayName: "build"
+
+  # ----------------------------------------------------------------------------------------------
+  - stage: BuildAndPush
+    displayName: "Build & push images to ACR"
+    dependsOn: Test
+    jobs:
+      - job: images
+        displayName: "az acr build (api, frontend, etl)"
+        pool:
+          vmImage: $(vmImage)
+        steps:
+          # az acr build builds the image in ACR (no Docker needed on the agent) and pushes it.
+          - task: AzureCLI@2
+            displayName: "Build & push all three images"
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az acr build --registry $(acrName) \
+                  -t taskflow-api:$(imageTag) -t taskflow-api:latest backend
+                az acr build --registry $(acrName) \
+                  -t taskflow-frontend:$(imageTag) -t taskflow-frontend:latest frontend
+                az acr build --registry $(acrName) \
+                  -t taskflow-etl:$(imageTag) -t taskflow-etl:latest etl
+
+  # ----------------------------------------------------------------------------------------------
+  - stage: DeployToAKS
+    displayName: "Deploy to AKS"
+    dependsOn: BuildAndPush
+    jobs:
+      - deployment: deploy
+        displayName: "kubectl apply -k k8s/"
+        pool:
+          vmImage: $(vmImage)
+        environment: "taskflow-aks" # enables approvals/checks on the deploy
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: AzureCLI@2
+                  displayName: "Set image tags and apply manifests"
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      az aks get-credentials \
+                        --resource-group $(aksResourceGroup) \
+                        --name $(aksCluster) --overwrite-existing
+
+                      # Ensure the standalone kustomize CLI is available (for `edit set image`).
+                      if ! command -v kustomize >/dev/null; then
+                        curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
+                        sudo mv kustomize /usr/local/bin/
+                      fi
+
+                      # Point the manifests at this build's images in ACR, then apply.
+                      cd k8s
+                      kustomize edit set image \
+                        taskflow-api=$(acrLoginServer)/taskflow-api:$(imageTag) \
+                        taskflow-frontend=$(acrLoginServer)/taskflow-frontend:$(imageTag) \
+                        taskflow-etl=$(acrLoginServer)/taskflow-etl:$(imageTag)
+                      cd ..
+
+                      kubectl apply -k k8s/
+                      kubectl rollout status deployment/api -n $(k8sNamespace) --timeout=180s
+                      kubectl rollout status deployment/frontend -n $(k8sNamespace) --timeout=180s
